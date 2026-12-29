@@ -1,9 +1,24 @@
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
+import { execFileSync } from "node:child_process";
 import { test } from "node:test";
 import { createServer } from "vite";
 import { MoleculerRunner } from "../dist/main.mjs";
+
+test("imports and initializes without process.geteuid", () => {
+    execFileSync(process.execPath, [
+        "-e",
+        'delete process.geteuid; import("./dist/main.mjs").then(({ MoleculerRunner }) => MoleculerRunner.init()).catch(error => { console.error(error); process.exitCode = 1; })',
+    ], { cwd: fileURLToPath(new URL("..", import.meta.url)), stdio: "pipe" });
+});
+
+test("imports and initializes the CommonJS build", () => {
+    execFileSync(process.execPath, [
+        "-e",
+        'require("./dist/main.cjs").MoleculerRunner.init().catch(error => { console.error(error); process.exitCode = 1; })',
+    ], { cwd: fileURLToPath(new URL("..", import.meta.url)), stdio: "pipe" });
+});
 
 test("loads a TypeScript configuration and reloads a TypeScript service", async () => {
     const root = fileURLToPath(new URL("./fixtures", import.meta.url));

@@ -6,6 +6,7 @@ const __dirname = fileURLToPath(new URL('.', import.meta.url))
 
 export default defineConfig({
     build: {
+        ssr: true,
         lib: {
             entry: resolve(__dirname, 'src/main.ts'),
             name: 'VitePluginMoleculerRunner',
@@ -13,6 +14,7 @@ export default defineConfig({
             formats: ['es', 'cjs']
         },
         rollupOptions:{
+            external: ['moleculer', 'tsx/esm/api', 'tiny-glob/sync.js'],
             output:[
                 {
                     dir: 'dist',

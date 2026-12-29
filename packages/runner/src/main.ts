@@ -1,9 +1,10 @@
 import {HmrContext, ModuleNode, Plugin, ViteDevServer} from 'vite'
 import {createRequire} from "node:module";
+import {pathToFileURL} from "node:url";
 import {register} from "tsx/esm/api";
 import {join, dirname} from 'path'
 import {Middleware, ServiceBroker} from 'moleculer'
-import glob from "tiny-glob/sync";
+import glob from "tiny-glob/sync.js";
 
 export interface Options {
     env: boolean,
@@ -49,7 +50,7 @@ class MolRunner implements Partial<Plugin> {
         const require = createRequire(import.meta.url);
         const dir = require.resolve('moleculer')
         const path = join(dirname(dir), 'src', 'runner-esm.mjs')
-        const {default: Runner} = await import(path.startsWith('/') ? path : "/" + path)
+        const {default: Runner} = await import(pathToFileURL(path).href)
         MolRunner.runner = new Runner();
         return this as Plugin;
     }
