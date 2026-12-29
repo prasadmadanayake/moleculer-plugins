@@ -1,6 +1,6 @@
 import {HmrContext, ModuleNode, Plugin, ViteDevServer} from 'vite'
-import {pathToFileURL} from "node:url";
-import {register, createRequire} from "node:module";
+import {createRequire} from "node:module";
+import {register} from "tsx/esm/api";
 import {join, dirname} from 'path'
 import {Middleware, ServiceBroker} from 'moleculer'
 import glob from "tiny-glob/sync";
@@ -13,7 +13,8 @@ export interface Options {
     files: string,
     tsconfig: string,
     middleware: (server: ViteDevServer) => Middleware[]
-    esm: boolean
+    esm: boolean,
+    hotReloadDelay: number
 }
 
 export const defaultOpts: Options = {
@@ -21,10 +22,11 @@ export const defaultOpts: Options = {
     hot: true,
     esm: true,
     repl: true,
-    config: "moleculer.config.ts",//'moleculer.config.mjs',
+    config: "moleculer.config.ts",
     tsconfig: '',
-    files: "**/*.service.ts",//'**/*.service.mjs',
-    middleware: (server) => ([])
+    files: "**/*.service.ts",
+    middleware: (server) => ([]),
+    hotReloadDelay: 50
 }
 
 
@@ -38,10 +40,12 @@ class MolRunner implements Partial<Plugin> {
     apply: 'serve' | 'build' = "serve"
     private static options: Options = defaultOpts
     private static runner: any & { broker?: ServiceBroker };
+    private static hotReloadQueue: Set<string> = new Set();
+    private static hotReloadTimer: NodeJS.Timeout | null = null;
 
     async init(opts: Partial<Options> = {}): Promise<Plugin> {
         MolRunner.options = {...MolRunner.options, ...opts}
-        register("ts-node/esm", pathToFileURL("./"));
+        register();
         const require = createRequire(import.meta.url);
         const dir = require.resolve('moleculer')
         const path = join(dirname(dir), 'src', 'runner-esm.mjs')
@@ -51,12 +55,12 @@ class MolRunner implements Partial<Plugin> {
     }
 
     async buildEnd(error?: Error) {
-        await MolRunner.runner.broker.stop();
+        if (MolRunner.runner?.broker) {
+            await MolRunner.runner.broker.stop();
+        }
     }
 
     async configureServer(server: ViteDevServer) {
-
-
         if (MolRunner.runner.broker) {
             await MolRunner.runner.restartBroker()
         } else {
@@ -80,13 +84,39 @@ class MolRunner implements Partial<Plugin> {
             })
             await Promise.all(mods)
         }
-
     }
 
     async handleHotUpdate({file, server, modules, timestamp, ...args}: HmrContext) {
         let items: string[] = []
         items = MolRunner.findRecursively(modules, items, "service.ts")
 
+        if (items.length === 0) {
+            return modules;
+        }
+
+        // Queue hot reload with debouncing for rapid changes
+        for (const item of items) {
+            MolRunner.hotReloadQueue.add(item);
+        }
+
+        // Clear existing timer
+        if (MolRunner.hotReloadTimer) {
+            clearTimeout(MolRunner.hotReloadTimer);
+        }
+
+        // Debounce hot reload
+        MolRunner.hotReloadTimer = setTimeout(async () => {
+            const queuedItems = Array.from(MolRunner.hotReloadQueue);
+            MolRunner.hotReloadQueue.clear();
+            MolRunner.hotReloadTimer = null;
+
+            await this.performHotReload(server, queuedItems);
+        }, MolRunner.options.hotReloadDelay);
+
+        return modules;
+    }
+
+    private async performHotReload(server: ViteDevServer, items: string[]) {
         let services = MolRunner.runner.broker?.services || []
         const current = items.reduce((acc: any[], cur: string) => {
             const svc: any = services.find((x: any) => x.__filename === cur);
@@ -94,34 +124,54 @@ class MolRunner implements Partial<Plugin> {
             return acc;
         }, [] as any[])
 
-        MolRunner.runner.broker?.logger.warn(`Hot Reload ${items.length} services. restarting ${current.length} services`)
-        const dest = current.map(async (o: any) => MolRunner.runner.broker?.destroyService(o))
-        await Promise.all(dest)
-        const create = [...new Set(items)].map(async (o: string) => {
-            //@ts-ignore
-            let mod: ModuleNode = await server.moduleGraph.getModuleByUrl(o, true)
-            if (mod)
-                server.moduleGraph.invalidateModule(mod)
-            let mod2 = await server.ssrLoadModule(o)
-            //@ts-ignore
-            const s = MolRunner.runner.broker?.createService?.(mod2.default)
-            s.__filename = o;
-            return true;
-        })
-        await Promise.all(create);
-        return modules;
+        if (current.length > 0 || items.length > 0) {
+            MolRunner.runner.broker?.logger?.warn?.(`Hot Reload detected ${items.length} service file(s). Reloading ${current.length} service(s)...`)
+        }
 
+        // Destroy existing services
+        const dest = current.map(async (o: any) => {
+            try {
+                await MolRunner.runner.broker?.destroyService(o)
+            } catch (err) {
+                MolRunner.runner.broker?.logger?.error?.(`Error destroying service: ${err}`)
+            }
+        })
+        await Promise.all(dest)
+
+        // Create new services
+        const create = [...new Set(items)].map(async (o: string) => {
+            try {
+                let mod: ModuleNode | undefined = await server.moduleGraph.getModuleByUrl(o, true)
+                if (mod) {
+                    server.moduleGraph.invalidateModule(mod)
+                }
+                let mod2 = await server.ssrLoadModule(o)
+                const s = MolRunner.runner.broker?.createService?.(mod2.default)
+                if (s) {
+                    s.__filename = o;
+                }
+                MolRunner.runner.broker?.logger?.info?.(`Service reloaded: ${o}`)
+                return true;
+            } catch (err) {
+                MolRunner.runner.broker?.logger?.error?.(`Error loading service ${o}: ${err}`)
+                return false;
+            }
+        })
+        
+        const results = await Promise.allSettled(create);
+        const successful = results.filter(r => r.status === 'fulfilled' && r.value === true).length;
+        MolRunner.runner.broker?.logger?.info?.(`Hot reload complete: ${successful}/${items.length} services reloaded`)
     }
 
     private static findRecursively(set: Array<ModuleNode> | Set<ModuleNode>, files: string[], suffix: string): string[] {
         for (let key of set) {
-            if (key.file && key.file.endsWith(suffix))
+            if (key.file && key.file.endsWith(suffix)) {
                 files.push(key.file)
-            else
+            } else if (key.importers && key.importers.size > 0) {
                 files = [...files, ...MolRunner.findRecursively(key.importers, files, suffix)];
+            }
         }
         return files
-
     }
 }
 
