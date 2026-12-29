@@ -16,5 +16,9 @@ jobs:
           node-version: '22.x'
           registry-url: 'https://registry.npmjs.org'
           scope: '@booru'
+      # Use OIDC token for npm authentication
       - run: npm ci
       - run: npm run release
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.npm_token }}
+          NPM_CONFIG_PROVENANCE: 'true'
