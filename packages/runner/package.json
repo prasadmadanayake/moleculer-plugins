@@ -9,7 +9,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc && vite build",
+    "build": "vite build && tsc --emitDeclarationOnly --declaration --declarationDir dist",
     "dev": "tsc --watch & vite build --watch",
     "test": "npm run build && node --test test/*.test.mjs",
     "prepublishOnly": "npm run build",

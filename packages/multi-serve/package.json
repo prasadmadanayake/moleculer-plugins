@@ -15,7 +15,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "tsc --emitDeclarationOnly --declaration --declarationDir dist && vite build",
+    "build": "vite build && tsc --emitDeclarationOnly --declaration --declarationDir dist",
     "dev": "tsc --watch & vite build --watch",
     "type-check": "tsc --noEmit",
     "type-check:watch": "tsc --noEmit --watch",
