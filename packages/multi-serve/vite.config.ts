@@ -9,9 +9,9 @@ export default defineConfig({
         ssr: true,
         target: 'ES2024',
         lib: {
-            entry: [
-                resolve(__dirname, 'src/main.ts'),
-            ]
+            entry: resolve(__dirname, 'src/main.ts'),
+            fileName: (format) => format === 'es' ? '[name].mjs' : '[name].cjs',
+            formats: ['es', 'cjs']
         },
         rollupOptions:{
             output:[
@@ -30,7 +30,8 @@ export default defineConfig({
             ]
         },
         copyPublicDir: false,
-        minify: false
+        minify: false,
+        emptyOutDir: true
     },
     resolve: {alias: {"src": resolve(__dirname, 'src')}},
 })

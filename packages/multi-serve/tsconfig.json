@@ -6,6 +6,8 @@
     "lib": ["ES2024"],
     "skipLibCheck": true,
     "rootDir": "src",
+    "declaration": true,
+    "declarationDir": "dist",
 
     /* Bundler mode */
     "moduleResolution": "bundler",

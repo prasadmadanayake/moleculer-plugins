@@ -9,6 +9,7 @@ export default defineConfig({
         lib: {
             entry: resolve(__dirname, 'src/main.ts'),
             name: 'VitePluginMoleculerRunner',
+            fileName: (format) => format === 'es' ? '[name].mjs' : '[name].cjs',
             formats: ['es', 'cjs']
         },
         rollupOptions:{
@@ -28,7 +29,8 @@ export default defineConfig({
             ]
         },
         copyPublicDir: false,
-        minify: false
+        minify: false,
+        emptyOutDir: true
     },
     resolve: {alias: {"src": resolve(__dirname, 'src')}},
 })
