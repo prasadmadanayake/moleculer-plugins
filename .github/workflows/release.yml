@@ -2,12 +2,15 @@ name: Publish Package to npmjs
 on:
   release:
     types: [published]
+permissions:
+  contents: read
+  id-token: write
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # Setup .npmrc file to publish to npm
+      # Setup .npmrc file to publish to npm with trusted publishing
       - uses: actions/setup-node@v4
         with:
           node-version: '22.x'
@@ -15,5 +18,3 @@ jobs:
           scope: '@booru'
       - run: npm ci
       - run: npm run release
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
