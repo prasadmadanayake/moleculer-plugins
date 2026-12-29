@@ -10,15 +10,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # Setup .npmrc file to publish to npm with trusted publishing
       - uses: actions/setup-node@v4
         with:
           node-version: '22.x'
           registry-url: 'https://registry.npmjs.org'
           scope: '@booru'
-      # Use OIDC token for npm authentication
       - run: npm ci
       - run: npm run release
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.npm_token }}
           NPM_CONFIG_PROVENANCE: 'true'
