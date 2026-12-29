@@ -1,21 +1,15 @@
-import {defineConfig, Plugin} from 'vite'
-import dts from 'vite-plugin-dts'
+import {defineConfig} from 'vite'
 import {resolve} from 'path'
 import {fileURLToPath} from 'url'
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url))
 
 export default defineConfig({
-    plugins: [
-        dts()
-    ],
     build: {
-        ssr: true,
-        target: 'ES2026',
         lib: {
-            entry: [
-                resolve(__dirname, 'src/main.ts'),
-            ]
+            entry: resolve(__dirname, 'src/main.ts'),
+            name: 'VitePluginMoleculerRunner',
+            formats: ['es', 'cjs']
         },
         rollupOptions:{
             output:[
@@ -24,6 +18,12 @@ export default defineConfig({
                     format: 'es',
                     preserveModules: false,
                     entryFileNames: '[name].mjs',
+                },
+                {
+                    dir: 'dist',
+                    format: 'cjs',
+                    preserveModules: false,
+                    entryFileNames: '[name].cjs',
                 }
             ]
         },
